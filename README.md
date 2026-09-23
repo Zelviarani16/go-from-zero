@@ -6,7 +6,7 @@ Repository latihan dan tugas mata kuliah pemrograman backend menggunakan bahasa 
 
 - **Nama:** Zelvia Rani Febrianti Dwi Saputri
 - **NIM:** 434241018
-- **Kelas:** TI-C1/B2
+- **Kelas:** TI-C2
 - **Program Studi:** D4 Teknik Informatika, Fakultas Vokasi, Universitas Airlangga
 
 ## Struktur Repository
