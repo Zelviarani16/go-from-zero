@@ -11,17 +11,18 @@ Repository latihan dan tugas mata kuliah pemrograman backend menggunakan bahasa 
 
 ## Struktur Repository
 
+```text
 go-from-zero/
-├── modul1/ # Dasar sintaks Go & pengenalan Fiber
-├── modul2/ # REST API dasar dengan Fiber (in-memory)
-├── modul3/ # Migrasi ke PostgreSQL + repository pattern
-├── modul4/ # Restrukturisasi ke Clean Architecture
-├── modul5/ # Authentication (JWT, bcrypt, refresh token)
-├── modul6/ # Authorization & Role Based Access Control (RBAC)
-│ ├── latihan-fiber/
-│ └── api-students/
+├── modul1/           # Dasar sintaks Go & pengenalan Fiber
+├── modul2/           # REST API dasar dengan Fiber (in-memory)
+├── modul3/           # Migrasi ke PostgreSQL + repository pattern
+├── modul4/           # Restrukturisasi ke Clean Architecture
+├── modul5/           # Authentication (JWT, bcrypt, refresh token)
+├── modul6/           # Authorization & Role Based Access Control (RBAC)
+│   ├── latihan-fiber/
+│   └── api-students/
 └── .gitignore
-
+```
 
 ## Ringkasan Progres per Modul
 
@@ -53,10 +54,7 @@ go mod tidy
 go run .
 ```
 
-Beberapa modul (mis. Modul 6) berisi lebih dari satu project di
-dalamnya (`latihan-fiber` dan `api-students`) — masing-masing punya
-`.env`, port, dan database sendiri, lihat README di dalam folder modul
-terkait untuk detailnya.
+Beberapa modul (mis. Modul 6) berisi lebih dari satu project di dalamnya (`latihan-fiber` dan `api-students`) — masing-masing punya `.env`, port, dan database sendiri, lihat README di dalam folder modul terkait untuk detailnya.
 
 ## Catatan
 
