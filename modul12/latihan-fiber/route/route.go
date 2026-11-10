@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v2"
+	swagger "github.com/gofiber/swagger"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 
@@ -22,13 +23,24 @@ type Dependencies struct {
 	AuthService   *service.AuthService
 	CourseService *service.CourseService
 	ReviewService *service.ReviewService
+
+	NotificationService *service.NotificationService
+
+	EnableSwagger bool
 }
 
 func Register(app *fiber.App, deps Dependencies) {
+	if deps.EnableSwagger {
+		// Swagger UI: http://localhost:3000/swagger/index.html
+		app.Get("/swagger/*", swagger.HandlerDefault)
+	}
+
 	api := app.Group("/api/v1")
 
+	// --- publik ---
 	api.Get("/health", healthCheck(deps.Pool, deps.Mongo))
 
+	// --- autentikasi ---
 	auth := api.Group("/auth", middleware.RequireJSON)
 	auth.Post("/register", deps.AuthService.Register)
 	auth.Post("/login", middleware.LoginRateLimiter(), deps.AuthService.Login)
@@ -36,10 +48,12 @@ func Register(app *fiber.App, deps Dependencies) {
 	auth.Post("/logout", deps.AuthService.Logout)
 	auth.Get("/me", middleware.RequireAuth(deps.JWT), deps.AuthService.Me)
 
+	// --- wajib login, hak akses diperiksa per endpoint ---
 	users := api.Group("/users",
 		middleware.RequireJSON, middleware.RequireAuth(deps.JWT))
 	perms := deps.Permissions
 
+	// Hak dapat diputuskan tanpa melihat data -> middleware.
 	users.Get("/",
 		middleware.RequirePermission(perms, "user:list"),
 		deps.UserService.List)
@@ -53,6 +67,7 @@ func Register(app *fiber.App, deps Dependencies) {
 		middleware.RequirePermission(perms, "role:assign"),
 		deps.UserService.AssignRole)
 
+	// Hak bergantung pada kepemilikan data -> diperiksa di service.
 	users.Get("/:id", deps.UserService.Get)
 	users.Put("/:id", deps.UserService.Replace)
 	users.Patch("/:id", deps.UserService.Patch)
@@ -61,6 +76,7 @@ func Register(app *fiber.App, deps Dependencies) {
 		middleware.RequireJSON,
 		middleware.RequireAuth(deps.JWT))
 
+	// "/mine" didaftarkan SEBELUM "/:id". 
 	courses.Get("/", deps.CourseService.List)
 	courses.Get("/mine", deps.CourseService.Mine)
 	courses.Get("/:id", deps.CourseService.Get)
@@ -70,9 +86,17 @@ func Register(app *fiber.App, deps Dependencies) {
 		middleware.RequirePermission(perms, "course:manage"),
 		deps.CourseService.UpdateQuota)
 
+	// --- ulasan kelas (MongoDB) ---
 	courses.Get("/:id/reviews", deps.ReviewService.ListByCourse)
 	courses.Get("/:id/reviews/summary", deps.ReviewService.Summary)
 	courses.Post("/:id/reviews", deps.ReviewService.Create)
+
+	// --- notifikasi dan monitor queue ---
+	api.Get("/notifications/mine", middleware.RequireAuth(deps.JWT),
+		deps.NotificationService.Mine)
+	api.Get("/admin/queue", middleware.RequireAuth(deps.JWT),
+		middleware.RequirePermission(perms, "queue:monitor"),
+		deps.NotificationService.Monitor)
 
 	enrollments := api.Group("/enrollments",
 		middleware.RequireJSON,
@@ -89,6 +113,7 @@ func Register(app *fiber.App, deps Dependencies) {
 	reviews.Post("/:id/helpful", deps.ReviewService.MarkHelpful)
 }
 
+// healthCheck kini memeriksa DUA database. 
 func healthCheck(pool *pgxpool.Pool, mongoClient *mongo.Client) fiber.Handler {
 	return func(c *fiber.Ctx) error {
 		ctx, cancel := context.WithTimeout(c.UserContext(), 2*time.Second)
