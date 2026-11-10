@@ -13,11 +13,16 @@ import (
 
 type CourseService struct {
 	courses repository.CourseRepository
+	outbox  repository.OutboxRepository
 	tx      *repository.TxManager
 }
 
-func NewCourseService(courses repository.CourseRepository, tx *repository.TxManager) *CourseService {
-	return &CourseService{courses: courses, tx: tx}
+func NewCourseService(
+	courses repository.CourseRepository,
+	outbox repository.OutboxRepository,
+	tx *repository.TxManager,
+) *CourseService {
+	return &CourseService{courses: courses, outbox: outbox, tx: tx}
 }
 
 var errCreditLimit = errors.New("batas SKS terlampaui")
@@ -49,10 +54,8 @@ func (s *CourseService) Mine(c *fiber.Ctx) error {
 	for _, course := range courses {
 		total += course.Credits
 	}
-	return helper.Success(c, fiber.StatusOK, "KRS berhasil diambil", fiber.Map{
-		"courses":       courses,
-		"total_credits": total,
-		"max_credits":   MaxCreditsPerSemester,
+	return helper.Success(c, fiber.StatusOK, "KRS berhasil diambil", model.MyCourses{
+		Courses: courses, TotalCredits: total, MaxCredits: MaxCreditsPerSemester,
 	})
 }
 
@@ -86,13 +89,14 @@ func (s *CourseService) Enroll(c *fiber.Ctx) error {
 
 	var enrolled model.Course
 	err := s.tx.WithTx(ctx, func(tx repository.DBTX) error {
-
 		repo := s.courses.WithTx(tx)
 
+		// 1. Kunci KRS milik mahasiswa ini. 
 		if err := repo.LockStudent(ctx, current.UserID); err != nil {
 			return err
 		}
 
+		// 2. Periksa batas SKS. 
 		course, err := repo.FindByID(ctx, courseID)
 		if err != nil {
 			return err
@@ -105,12 +109,23 @@ func (s *CourseService) Enroll(c *fiber.Ctx) error {
 			return errCreditLimit
 		}
 
+		// 3. Ambil satu kursi secara atomik.
 		enrolled, err = repo.IncrementEnrolled(ctx, courseID)
 		if err != nil {
 			return err
 		}
 
-		return repo.InsertEnrollment(ctx, courseID, current.UserID)
+		// 4. Catat pendaftarannya. 
+		if err := repo.InsertEnrollment(ctx, courseID, current.UserID); err != nil {
+			return err
+		}
+
+		// 5. Catat event ke outbox dalam transaction yang SAMA. 
+		return s.outbox.WithTx(tx).Insert(ctx, model.EventEnrollmentCreated,
+			model.EnrollmentEvent{
+				UserID: current.UserID, CourseID: courseID,
+				CourseCode: enrolled.Code, CourseName: enrolled.Name,
+			})
 	})
 	if err != nil {
 		return translateCourseError(err)
@@ -140,8 +155,15 @@ func (s *CourseService) Drop(c *fiber.Ctx) error {
 		if err := repo.DeleteEnrollment(ctx, courseID, current.UserID); err != nil {
 			return err
 		}
-		_, err := repo.DecrementEnrolled(ctx, courseID)
-		return err
+		dropped, err := repo.DecrementEnrolled(ctx, courseID)
+		if err != nil {
+			return err
+		}
+		return s.outbox.WithTx(tx).Insert(ctx, model.EventEnrollmentDropped,
+			model.EnrollmentEvent{
+				UserID: current.UserID, CourseID: courseID,
+				CourseCode: dropped.Code, CourseName: dropped.Name,
+			})
 	})
 	if err != nil {
 		return translateCourseError(err)
@@ -149,6 +171,7 @@ func (s *CourseService) Drop(c *fiber.Ctx) error {
 	return helper.NoContent(c)
 }
 
+// ---------- POST /enrollments/swap ----------
 func (s *CourseService) Swap(c *fiber.Ctx) error {
 	ctx, cancel := helper.RequestContext(c)
 	defer cancel()
@@ -177,7 +200,7 @@ func (s *CourseService) Swap(c *fiber.Ctx) error {
 		if err := repo.LockStudent(ctx, current.UserID); err != nil {
 			return err
 		}
-
+		// Kunci KEDUA kelas lebih dulu, dalam urutan id menaik. T
 		if err := repo.LockCourses(ctx, req.FromCourseID, req.ToCourseID); err != nil {
 			return err
 		}
@@ -209,7 +232,15 @@ func (s *CourseService) Swap(c *fiber.Ctx) error {
 		if err != nil {
 			return err
 		}
-		return repo.InsertEnrollment(ctx, req.ToCourseID, current.UserID)
+		if err := repo.InsertEnrollment(ctx, req.ToCourseID, current.UserID); err != nil {
+			return err
+		}
+		return s.outbox.WithTx(tx).Insert(ctx, model.EventEnrollmentSwapped,
+			model.EnrollmentEvent{
+				UserID: current.UserID, CourseID: req.ToCourseID,
+				CourseCode: joined.Code, CourseName: joined.Name,
+				FromCourseCode: from.Code, FromCourseName: from.Name,
+			})
 	})
 	if err != nil {
 		return translateCourseError(err)
@@ -217,6 +248,7 @@ func (s *CourseService) Swap(c *fiber.Ctx) error {
 	return helper.Success(c, fiber.StatusOK, "berhasil pindah kelas", joined)
 }
 
+// ---------- PATCH /courses/:id ----------
 func (s *CourseService) UpdateQuota(c *fiber.Ctx) error {
 	ctx, cancel := helper.RequestContext(c)
 	defer cancel()
@@ -240,6 +272,7 @@ func (s *CourseService) UpdateQuota(c *fiber.Ctx) error {
 	return helper.Success(c, fiber.StatusOK, "kuota berhasil diubah", updated)
 }
 
+// translateCourseError memetakan kegagalan ke response.
 func translateCourseError(err error) error {
 	switch {
 	case errors.Is(err, repository.ErrNotFound):

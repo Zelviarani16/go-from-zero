@@ -22,7 +22,6 @@ func NewUserService(repo repository.UserRepository, perms *helper.PermissionSet)
 }
 
 func (s *UserService) List(c *fiber.Ctx) error {
-
 	format, err := helper.Negotiate(c, helper.FormatJSON, helper.FormatCSV)
 	if err != nil {
 		return err
@@ -215,7 +214,6 @@ func (s *UserService) AssignRole(c *fiber.Ctx) error {
 	if err := c.BodyParser(&req); err != nil {
 		return helper.BadRequest("body harus berupa JSON yang valid")
 	}
-
 	if errs := ValidateAssignRole(current, id, req, s.perms); len(errs) > 0 {
 		return helper.Validation(errs)
 	}
@@ -256,6 +254,6 @@ func translateError(err error, entity string) error {
 	case errors.Is(err, repository.ErrDuplicate):
 		return helper.Conflict("username sudah dipakai")
 	default:
-		return helper.Internal(err)
+		return helper.Internal(err) 
 	}
 }

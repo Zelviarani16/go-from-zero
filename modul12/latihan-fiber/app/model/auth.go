@@ -5,7 +5,7 @@ import "time"
 type RegisterRequest struct {
 	Username string `json:"username" validate:"required,min=3,max=30,username"`
 	Email    string `json:"email" validate:"required,email,max=120"`
-
+	// max=72: bcrypt hanya memproses 72 byte pertama, sisanya diabaikan.
 	Password string `json:"password" validate:"required,max=72,strongpassword"`
 }
 
@@ -22,7 +22,7 @@ type TokenPair struct {
 	AccessToken  string `json:"access_token"`
 	RefreshToken string `json:"refresh_token"`
 	TokenType    string `json:"token_type"`
-	ExpiresIn    int    `json:"expires_in"`
+	ExpiresIn    int    `json:"expires_in"` // detik
 }
 
 type RefreshToken struct {
@@ -38,4 +38,10 @@ type AuthUser struct {
 	UserID   int    `json:"user_id"`
 	Username string `json:"username"`
 	Role     string `json:"role"`
+}
+
+// MeResponse adalah isi field data pada GET /auth/me. 
+type MeResponse struct {
+	User        User     `json:"user"`
+	Permissions []string `json:"permissions"`
 }

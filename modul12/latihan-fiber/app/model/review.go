@@ -2,6 +2,7 @@ package model
 
 import "time"
 
+// Review adalah bentuk ulasan yang dikenal seluruh aplikasi.
 type Review struct {
 	ID           string    `json:"id"`
 	CourseID     int       `json:"course_id"`
@@ -16,6 +17,7 @@ type Review struct {
 	UpdatedAt    time.Time `json:"updated_at"`
 }
 
+// Reply disimpan DI DALAM dokumen Review (embedding), bukan di collecti terpisah. 
 type Reply struct {
 	ID        string    `json:"id"`
 	UserID    int       `json:"user_id"`
@@ -30,6 +32,7 @@ type CreateReviewRequest struct {
 	Tags    []string `json:"tags" validate:"max=5,dive,min=2,max=30"`
 }
 
+// nil berarti "tidak dikirim", bukan "dikosongkan".
 type UpdateReviewRequest struct {
 	Rating  *int      `json:"rating,omitempty" validate:"omitnil,min=1,max=5"`
 	Comment *string   `json:"comment,omitempty" validate:"omitnil,min=10,max=1000"`
@@ -40,10 +43,11 @@ type ReplyRequest struct {
 	Body string `json:"body" validate:"required,min=2,max=500"`
 }
 
+// ReviewQuery adalah parameter daftar ulasan satu kelas.
 type ReviewQuery struct {
 	CourseID int
 	Tag      string
-	Before   string
+	Before   string // id ulasan terakhir yang sudah dilihat client
 	Limit    int
 }
 
@@ -58,4 +62,18 @@ type ReviewSummary struct {
 type TagCount struct {
 	Tag   string `json:"tag"`
 	Total int    `json:"total"`
+}
+
+// ReviewPage adalah response GET /courses/{id}/reviews. 
+type ReviewPage struct {
+	Success bool           `json:"success"`
+	Message string         `json:"message"`
+	Data    []Review       `json:"data"`
+	Meta    ReviewPageMeta `json:"meta"`
+}
+
+type ReviewPageMeta struct {
+	Limit      int    `json:"limit"`
+	HasMore    bool   `json:"has_more"`
+	NextBefore string `json:"next_before"`
 }

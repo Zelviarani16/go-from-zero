@@ -102,11 +102,11 @@ func (s *ReviewService) ListByCourse(c *fiber.Ctx) error {
 	if hasMore {
 		next = reviews[len(reviews)-1].ID
 	}
-	return c.JSON(fiber.Map{
-		"success": true,
-		"message": "daftar ulasan berhasil diambil",
-		"data":    reviews,
-		"meta":    fiber.Map{"limit": want, "has_more": hasMore, "next_before": next},
+	return c.JSON(model.ReviewPage{
+		Success: true,
+		Message: "daftar ulasan berhasil diambil",
+		Data:    reviews,
+		Meta:    model.ReviewPageMeta{Limit: want, HasMore: hasMore, NextBefore: next},
 	})
 }
 
@@ -173,6 +173,7 @@ func (s *ReviewService) Update(c *fiber.Ctx) error {
 	return helper.Success(c, fiber.StatusOK, "ulasan berhasil diubah", updated)
 }
 
+// ---------- DELETE /reviews/:id ----------
 func (s *ReviewService) Delete(c *fiber.Ctx) error {
 	ctx, cancel := helper.RequestContext(c)
 	defer cancel()
