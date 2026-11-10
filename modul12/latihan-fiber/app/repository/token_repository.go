@@ -38,6 +38,7 @@ func (r *tokenPostgresRepository) Save(ctx context.Context, t model.RefreshToken
 	return nil
 }
 
+// FindActive hanya mengembalikan token yang belum dicabut DAN belum kedaluwarsa. 
 func (r *tokenPostgresRepository) FindActive(ctx context.Context, tokenHash string) (model.RefreshToken, error) {
 	var t model.RefreshToken
 	err := r.pool.QueryRow(ctx,
@@ -67,6 +68,7 @@ func (r *tokenPostgresRepository) Revoke(ctx context.Context, tokenHash string) 
 	return nil
 }
 
+// RevokeAllForUser dipakai ketika password diganti atau ketika terdeteksi penyalahgunaan token.
 func (r *tokenPostgresRepository) RevokeAllForUser(ctx context.Context, userID int) error {
 	_, err := r.pool.Exec(ctx,
 		`UPDATE refresh_tokens SET revoked_at = NOW()

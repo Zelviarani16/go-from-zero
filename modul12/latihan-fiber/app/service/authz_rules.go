@@ -7,6 +7,7 @@ import (
 	"latihan-fiber/helper"
 )
 
+// CanAccessUser memutuskan apakah seseorang boleh menyentuh data user lain.
 func CanAccessUser(
 	current model.AuthUser,
 	targetID int,
@@ -19,6 +20,7 @@ func CanAccessUser(
 	return perms.Can(current.Role, anyPermission)
 }
 
+// ValidateAssignRole memeriksa permintaan pergantian role.
 func ValidateAssignRole(
 	current model.AuthUser,
 	targetID int,

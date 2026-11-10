@@ -23,6 +23,7 @@ INSERT INTO permissions (name, description) VALUES
     ('role:assign', 'Mengubah role milik user lain')
 ON CONFLICT (name) DO NOTHING;
 
+
 CREATE TABLE IF NOT EXISTS role_permissions (
     role_name VARCHAR(20) NOT NULL
         REFERENCES roles(name) ON DELETE CASCADE,

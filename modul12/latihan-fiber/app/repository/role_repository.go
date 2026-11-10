@@ -17,6 +17,7 @@ func NewRoleRepository(pool *pgxpool.Pool) RoleRepository {
 	return &rolePostgresRepository{pool: pool}
 }
 
+// LEFT JOIN: role yang belum punya permission apa pun tetap harus muncul, supaya sistem tahu role tersebut memang dikenal meskipun daftar permission-nya kosong.
 func (r *rolePostgresRepository) LoadPermissions(
 	ctx context.Context,
 ) (map[string][]string, error) {

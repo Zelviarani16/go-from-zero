@@ -18,6 +18,7 @@ func NewPermissionSet(raw map[string][]string) *PermissionSet {
 	return &PermissionSet{byRole: byRole}
 }
 
+// Can menjawab satu pertanyaan: apakah role ini memiliki permission itu.
 func (p *PermissionSet) Can(role, permission string) bool {
 	if p == nil {
 		return false
@@ -30,6 +31,7 @@ func (p *PermissionSet) Can(role, permission string) bool {
 	return granted
 }
 
+// PermissionsOf mengembalikan seluruh permission milik sebuah role, terurut, untuk ditampilkan pada endpoint profil.
 func (p *PermissionSet) PermissionsOf(role string) []string {
 	result := []string{}
 	if p == nil {
@@ -42,6 +44,7 @@ func (p *PermissionSet) PermissionsOf(role string) []string {
 	return result
 }
 
+// KnownRoles mengembalikan daftar role yang dikenal sistem, terurut.
 func (p *PermissionSet) KnownRoles() []string {
 	result := []string{}
 	if p == nil {
@@ -54,6 +57,7 @@ func (p *PermissionSet) KnownRoles() []string {
 	return result
 }
 
+// IsKnownRole dipakai saat memvalidasi permintaan pergantian role.
 func (p *PermissionSet) IsKnownRole(role string) bool {
 	if p == nil {
 		return false

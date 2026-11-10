@@ -18,7 +18,7 @@ import (
 func RequestLogger(logger *slog.Logger) fiber.Handler {
 	return func(c *fiber.Ctx) error {
 		start := time.Now()
-		err := c.Next()
+		err := c.Next() 
 
 		requestID := helper.RequestID(c)
 
@@ -40,7 +40,7 @@ func RequestLogger(logger *slog.Logger) fiber.Handler {
 			slog.String("request_id", requestID),
 			slog.String("method", c.Method()),
 			slog.String("path", c.Path()),
-			slog.Int("status", status),
+			slog.Int("status", status), 
 			slog.Duration("duration", time.Since(start)),
 			slog.String("ip", c.IP()),
 		}
@@ -67,11 +67,11 @@ func RequireJSON(c *fiber.Ctx) error {
 }
 
 func Register(app *fiber.App, logger *slog.Logger, allowedOrigins string) {
-	app.Use(requestid.New())
-	app.Use(recover.New())
-	app.Use(helmet.New())
-	app.Use(corsPolicy(allowedOrigins))
-	app.Use(RequestLogger(logger))
+	app.Use(requestid.New())            
+	app.Use(recover.New())              
+	app.Use(helmet.New())               
+	app.Use(corsPolicy(allowedOrigins)) 
+	app.Use(RequestLogger(logger))     
 }
 
 func corsPolicy(allowedOrigins string) fiber.Handler {
@@ -88,3 +88,5 @@ func corsPolicy(allowedOrigins string) fiber.Handler {
 var methodsWithBody = map[string]bool{
 	fiber.MethodPost: true, fiber.MethodPut: true, fiber.MethodPatch: true,
 }
+
+

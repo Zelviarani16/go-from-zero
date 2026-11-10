@@ -107,7 +107,6 @@ func messageFor(fe validator.FieldError) string {
 		return "harus salah satu dari: " +
 			strings.ReplaceAll(fe.Param(), " ", ", ")
 	default:
-
 		return "tidak memenuhi aturan " + fe.Tag()
 	}
 }

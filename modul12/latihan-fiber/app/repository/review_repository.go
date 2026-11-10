@@ -22,6 +22,7 @@ var (
 	ErrReplyLimit   = errors.New("jumlah balasan sudah mencapai batas")
 )
 
+// MaxRepliesPerReview membatasi pertumbuhan array replies. 
 const MaxRepliesPerReview = 50
 
 type ReviewRepository interface {
@@ -36,6 +37,7 @@ type ReviewRepository interface {
 	Summary(ctx context.Context, courseID int) (model.ReviewSummary, error)
 }
 
+// reviewDocument adalah bentuk ulasan SEBAGAIMANA TERSIMPAN di MongoDB.
 type reviewDocument struct {
 	ID           bson.ObjectID   `bson:"_id,omitempty"`
 	CourseID     int             `bson:"course_id"`
@@ -94,20 +96,21 @@ func parseID(id string) (bson.ObjectID, error) {
 	return oid, nil
 }
 
+// EnsureIndexes dijalankan sekali saat aplikasi menyala
 func (r *reviewMongoRepository) EnsureIndexes(ctx context.Context) error {
 	_, err := r.coll.Indexes().CreateMany(ctx, []mongo.IndexModel{
 		{
-
+			// Satu mahasiswa hanya boleh menulis SATU ulasan per kelas.
 			Keys:    bson.D{{Key: "course_id", Value: 1}, {Key: "user_id", Value: 1}},
 			Options: options.Index().SetUnique(true).SetName("course_user_unique"),
 		},
 		{
-
+			// Mendukung daftar ulasan satu kelas, terbaru lebih dulu.
 			Keys:    bson.D{{Key: "course_id", Value: 1}, {Key: "_id", Value: -1}},
 			Options: options.Index().SetName("course_newest"),
 		},
 		{
-
+			// Mendukung filter berdasarkan tag. 
 			Keys:    bson.D{{Key: "course_id", Value: 1}, {Key: "tags", Value: 1}},
 			Options: options.Index().SetName("course_tags"),
 		},
@@ -154,6 +157,7 @@ func (r *reviewMongoRepository) FindByID(ctx context.Context, id string) (model.
 	return doc.toModel(), nil
 }
 
+// FindByCourse mengambil ulasan satu kelas, terbaru lebih dulu.
 func (r *reviewMongoRepository) FindByCourse(ctx context.Context, q model.ReviewQuery) ([]model.Review, error) {
 	filter := bson.M{"course_id": q.CourseID}
 
@@ -171,6 +175,7 @@ func (r *reviewMongoRepository) FindByCourse(ctx context.Context, q model.Review
 	opts := options.Find().
 		SetSort(bson.D{{Key: "_id", Value: -1}}).
 		SetLimit(int64(q.Limit)).
+		// helpful_by tidak pernah dikirim ke client; tidak perlu diambil.
 		SetProjection(bson.M{"helpful_by": 0})
 
 	cursor, err := r.coll.Find(ctx, filter, opts)
@@ -190,6 +195,7 @@ func (r *reviewMongoRepository) FindByCourse(ctx context.Context, q model.Review
 	return result, nil
 }
 
+// UpdateOwn mengubah ulasan HANYA bila pemanggil adalah pemiliknya.
 func (r *reviewMongoRepository) UpdateOwn(ctx context.Context, id string, userID int, req model.UpdateReviewRequest) (model.Review, error) {
 	oid, err := parseID(id)
 	if err != nil {
@@ -223,6 +229,7 @@ func (r *reviewMongoRepository) UpdateOwn(ctx context.Context, id string, userID
 	return model.Review{}, r.whyNoMatch(ctx, oid)
 }
 
+// whyNoMatch membedakan "ulasannya tidak ada" dari "ulasannya ada, tetapi bukan milik Anda" setelah sebuah operasi bersyarat tidak mengenai dokumen.
 func (r *reviewMongoRepository) whyNoMatch(ctx context.Context, oid bson.ObjectID) error {
 	count, err := r.coll.CountDocuments(ctx, bson.M{"_id": oid})
 	if err != nil {
@@ -253,6 +260,7 @@ func (r *reviewMongoRepository) Delete(ctx context.Context, id string, userID in
 	return nil
 }
 
+// AddReply menambahkan satu balasan ke dalam array replies.
 func (r *reviewMongoRepository) AddReply(ctx context.Context, id string, reply model.Reply) (model.Review, error) {
 	oid, err := parseID(id)
 	if err != nil {
@@ -287,6 +295,7 @@ func (r *reviewMongoRepository) AddReply(ctx context.Context, id string, reply m
 	return model.Review{}, ErrReplyLimit
 }
 
+// MarkHelpful menandai ulasan sebagai membantu, maksimal sekali per orang.
 func (r *reviewMongoRepository) MarkHelpful(ctx context.Context, id string, userID int) (model.Review, error) {
 	oid, err := parseID(id)
 	if err != nil {
@@ -313,6 +322,7 @@ func (r *reviewMongoRepository) MarkHelpful(ctx context.Context, id string, user
 		return model.Review{}, fmt.Errorf("menilai ulasan: %w", err)
 	}
 
+	// Tidak ada dokumen yang cocok. Cari tahu syarat mana yang gagal.
 	var current reviewDocument
 	if err := r.coll.FindOne(ctx, bson.M{"_id": oid}).Decode(&current); err != nil {
 		if errors.Is(err, mongo.ErrNoDocuments) {
@@ -326,6 +336,7 @@ func (r *reviewMongoRepository) MarkHelpful(ctx context.Context, id string, user
 	return model.Review{}, ErrAlreadyVoted
 }
 
+// Summary meringkas seluruh ulasan satu kelas dengan aggregation pipeline.
 func (r *reviewMongoRepository) Summary(ctx context.Context, courseID int) (model.ReviewSummary, error) {
 	pipeline := mongo.Pipeline{
 		{{Key: "$match", Value: bson.M{"course_id": courseID}}},
@@ -383,7 +394,6 @@ func (r *reviewMongoRepository) Summary(ctx context.Context, courseID int) (mode
 	}
 	if len(out[0].Stats) > 0 {
 		summary.Count = out[0].Stats[0].Count
-
 		summary.AverageRating = float64(int(out[0].Stats[0].Avg*100+0.5)) / 100
 	}
 	for _, d := range out[0].Distribution {

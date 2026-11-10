@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// TxManager adalah satu-satunya tempat transaction dibuka dan ditutup.
 type TxManager struct {
 	pool        *pgxpool.Pool
 	maxAttempts int
@@ -18,6 +19,7 @@ func NewTxManager(pool *pgxpool.Pool) *TxManager {
 	return &TxManager{pool: pool, maxAttempts: 3}
 }
 
+// WithTx menjalankan fn di dalam satu transaction.
 func (m *TxManager) WithTx(ctx context.Context, fn func(tx DBTX) error) error {
 	var err error
 	for attempt := 1; attempt <= m.maxAttempts; attempt++ {
@@ -25,7 +27,6 @@ func (m *TxManager) WithTx(ctx context.Context, fn func(tx DBTX) error) error {
 		if !isRetryable(err) {
 			return err
 		}
-
 		wait := time.Duration(attempt*20+rand.IntN(30)) * time.Millisecond
 		select {
 		case <-ctx.Done():
@@ -41,7 +42,6 @@ func (m *TxManager) runOnce(ctx context.Context, fn func(tx DBTX) error) error {
 	if err != nil {
 		return fmt.Errorf("memulai transaction: %w", err)
 	}
-
 	defer func() {
 		rbCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()

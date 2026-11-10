@@ -12,11 +12,12 @@ import (
 	"latihan-fiber/route"
 )
 
+// NewApp merakit aplikasi Fiber. 
 func NewApp(logger *slog.Logger, deps route.Dependencies) *fiber.App {
 	app := fiber.New(fiber.Config{
 		AppName:      GetEnv("APP_NAME", "Praktikum Backend Lanjut"),
 		ErrorHandler: newErrorHandler(logger),
-		BodyLimit:    1 * 1024 * 1024,
+		BodyLimit:    1 * 1024 * 1024, // 1 MB
 	})
 
 	middleware.Register(app, logger, GetEnv("ALLOWED_ORIGINS", ""))
@@ -37,7 +38,6 @@ func newErrorHandler(logger *slog.Logger) fiber.ErrorHandler {
 		var fiberErr *fiber.Error
 		switch {
 		case errors.As(err, &appErr):
-
 		case errors.Is(err, fiber.ErrRequestEntityTooLarge):
 			appErr = &helper.AppError{
 				Status:  fiber.StatusRequestEntityTooLarge,
@@ -45,13 +45,11 @@ func newErrorHandler(logger *slog.Logger) fiber.ErrorHandler {
 				Message: "ukuran body melebihi batas yang diizinkan",
 			}
 		case errors.As(err, &fiberErr):
-
 			appErr = &helper.AppError{
 				Status: fiberErr.Code, Code: "HTTP_ERROR",
 				Message: fiberErr.Message,
 			}
 		default:
-
 			appErr = helper.Internal(err)
 		}
 

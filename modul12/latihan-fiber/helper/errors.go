@@ -7,25 +7,25 @@ import (
 )
 
 const (
-	CodeValidation         = "VALIDATION_ERROR"
-	CodeBadRequest         = "BAD_REQUEST"
-	CodeUnauthorized       = "UNAUTHORIZED"
-	CodeForbidden          = "FORBIDDEN"
-	CodeNotFound           = "NOT_FOUND"
-	CodeConflict           = "CONFLICT"
-	CodeUnsupportedMedia   = "UNSUPPORTED_MEDIA_TYPE"
-	CodeNotAcceptable      = "NOT_ACCEPTABLE"
-	CodeTooManyRequests    = "TOO_MANY_REQUESTS"
-	CodeServiceUnavailable = "SERVICE_UNAVAILABLE"
-	CodeInternal           = "INTERNAL_ERROR"
+	CodeValidation				= "VALIDATION_ERROR"
+	CodeBadRequest				= "BAD_REQUEST"
+	CodeUnauthorized			= "UNAUTHORIZED"
+	CodeForbidden				= "FORBIDDEN"
+	CodeNotFound				= "NOT_FOUND"
+	CodeConflict				= "CONFLICT"
+	CodeUnsupportedMedia		= "UNSUPPORTED_MEDIA_TYPE"
+	CodeNotAcceptable			= "NOT_ACCEPTABLE"	
+	CodeTooManyRequests			= "TOO_MANY_REQUESTS"
+	CodeServiceUnavailable		= "SERVICE_UNAVAILABLE"
+	CodeInternal				= "INTERNAL_ERROR"
 )
 
 type AppError struct {
-	Status  int
-	Code    string
-	Message string
-	Fields  map[string]string
-	cause   error
+	Status		int					
+	Code		string				
+	Message 	string				
+	Fields		map[string]string	
+	cause		error        		
 }
 
 func (e *AppError) Error() string {
@@ -90,3 +90,4 @@ func Internal(cause error) *AppError {
 		Message: "terjadi kesalahan pada server", cause: cause,
 	}
 }
+

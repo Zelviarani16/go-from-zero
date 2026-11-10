@@ -15,7 +15,6 @@ func RequireAuth(jwtManager *helper.JWTManager) fiber.Handler {
 	return func(c *fiber.Ctx) error {
 		token, err := bearerToken(c)
 		if err != nil {
-
 			c.Set("WWW-Authenticate", `Bearer realm="api"`)
 			return helper.Unauthorized("header Authorization tidak ada atau salah bentuk")
 		}

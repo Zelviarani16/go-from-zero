@@ -26,21 +26,21 @@ import (
 func fire(n int, job func(i int) string) map[string]int {
 	var ready, done sync.WaitGroup
 	start := make(chan struct{})
-	results := make(chan string, n)
+	results := make(chan string, n) 
 
 	for i := 0; i < n; i++ {
 		ready.Add(1)
 		done.Add(1)
 		go func(i int) {
 			defer done.Done()
-			ready.Done()
+			ready.Done() 
 			<-start
 			results <- job(i)
 		}(i)
 	}
 	ready.Wait()
-	close(start)
-	done.Wait()
+	close(start) 
+	done.Wait()  
 	close(results)
 
 	tally := map[string]int{}
@@ -54,12 +54,12 @@ type tester struct {
 	base   string
 	pool   *pgxpool.Pool
 	client *http.Client
-	users  []model.User
-	tokens []string
+	users  []model.User 
+	tokens []string     
 }
 
 func main() {
-	mode := flag.String("mode", "crowd", "crowd | credits | swap | check")
+	mode := flag.String("mode", "crowd", "crowd | credits | swap | check | helpful")
 	base := flag.String("base", "http://localhost:3000", "alamat dasar server (tanpa /api/v1)")
 	doReset := flag.Bool("reset", true, "reset database sebelum uji (sama dengan scripts/reset.sql)")
 	flag.Parse()
@@ -106,6 +106,8 @@ func main() {
 		ok = t.credits(ctx)
 	case "swap":
 		ok = t.swap(ctx)
+	case "helpful":
+		ok = t.helpful(ctx)
 	default:
 		fatal("mode tidak dikenal:", *mode)
 	}
@@ -119,6 +121,7 @@ func fatal(args ...any) {
 	os.Exit(2)
 }
 
+// ---------------------------------------------------------------- persiapan
 func (t *tester) loadUsers(ctx context.Context) error {
 	rows, err := t.pool.Query(ctx,
 		`SELECT id, username, role FROM users
@@ -185,6 +188,7 @@ func (t *tester) courseID(ctx context.Context, code string) (int, error) {
 	return id, nil
 }
 
+// ---------------------------------------------------------------- HTTP
 func (t *tester) call(method, path, token string, body any) string {
 	var reader io.Reader
 	if body != nil {
@@ -196,7 +200,6 @@ func (t *tester) call(method, path, token string, body any) string {
 		return "ERR request"
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
-
 	req.Header.Set("Content-Type", "application/json")
 
 	resp, err := t.client.Do(req)
@@ -230,6 +233,8 @@ func printTally(tally map[string]int) {
 		fmt.Printf("%-28s %d\n", k, tally[k])
 	}
 }
+
+// ---------------------------------------------------------------- konsistensi
 
 type courseState struct {
 	Code       string
@@ -292,6 +297,8 @@ func (t *tester) deadlocks(ctx context.Context) int {
 	return n
 }
 
+// ---------------------------------------------------------------- C.1
+
 func (t *tester) crowd(ctx context.Context) bool {
 	id, err := t.courseID(ctx, "IF399")
 	if err != nil {
@@ -314,6 +321,8 @@ func (t *tester) crowd(ctx context.Context) bool {
 	}
 	return printCourseStates(states)
 }
+
+// ---------------------------------------------------------------- C.2
 
 func (t *tester) credits(ctx context.Context) bool {
 	codes := []string{"IF101", "IF102"}
@@ -396,6 +405,8 @@ func studentNames(n int) []string {
 	return names
 }
 
+// ---------------------------------------------------------------- C.3
+
 func (t *tester) swap(ctx context.Context) bool {
 	id101, err := t.courseID(ctx, "IF101")
 	if err != nil {
@@ -454,6 +465,8 @@ func (t *tester) swap(ctx context.Context) bool {
 	return printCourseStates(states)
 }
 
+// ---------------------------------------------------------------- C.5
+
 func (t *tester) check(ctx context.Context) int {
 	start := time.Now()
 	resp, err := t.client.Get(t.base + "/health")
@@ -499,4 +512,128 @@ func (t *tester) check(ctx context.Context) int {
 		return 1
 	}
 	return 0
+}
+
+// ---------------------------------------------------------------- Modul 10
+func (t *tester) callJSON(method, path, token string, body any) (int, []byte) {
+	var reader io.Reader
+	if body != nil {
+		raw, _ := json.Marshal(body)
+		reader = bytes.NewReader(raw)
+	}
+	req, err := http.NewRequest(method, t.base+path, reader)
+	if err != nil {
+		return 0, nil
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := t.client.Do(req)
+	if err != nil {
+		return 0, nil
+	}
+	defer resp.Body.Close()
+	data, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, data
+}
+
+func (t *tester) helpfulCount(reviewID, token string) (int, bool) {
+	status, data := t.callJSON(http.MethodGet, "/reviews/"+reviewID, token, nil)
+	if status != http.StatusOK {
+		return 0, false
+	}
+	var out struct {
+		Data struct {
+			HelpfulCount int `json:"helpful_count"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(data, &out); err != nil {
+		return 0, false
+	}
+	return out.Data.HelpfulCount, true
+}
+
+func (t *tester) helpful(ctx context.Context) bool {
+	id, err := t.courseID(ctx, "IF101")
+	if err != nil {
+		fatal(err)
+	}
+	cid := strconv.Itoa(id)
+	owner := t.users[0] // mhs001
+	ownerToken := t.tokens[0]
+
+	if _, err := t.pool.Exec(ctx,
+		`INSERT INTO enrollments (course_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+		id, owner.ID); err != nil {
+		fatal("gagal mendaftarkan mhs001:", err)
+	}
+	if err := t.recount(ctx); err != nil {
+		fatal("gagal menghitung ulang:", err)
+	}
+
+	if status, data := t.callJSON(http.MethodGet, "/courses/"+cid+"/reviews?limit=50", ownerToken, nil); status == http.StatusOK {
+		var list struct {
+			Data []struct {
+				ID     string `json:"id"`
+				UserID int    `json:"user_id"`
+			} `json:"data"`
+		}
+		_ = json.Unmarshal(data, &list)
+		for _, r := range list.Data {
+			if r.UserID == owner.ID {
+				t.callJSON(http.MethodDelete, "/reviews/"+r.ID, ownerToken, nil)
+			}
+		}
+	}
+
+	status, data := t.callJSON(http.MethodPost, "/courses/"+cid+"/reviews", ownerToken, map[string]any{
+		"rating": 5, "comment": "Ulasan uji beban untuk penilaian membantu", "tags": []string{"uji-beban"},
+	})
+	if status != http.StatusCreated {
+		fmt.Println("gagal membuat ulasan uji, status", status, string(data))
+		return false
+	}
+	var created struct {
+		Data struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	_ = json.Unmarshal(data, &created)
+	reviewID := created.Data.ID
+	if reviewID == "" {
+		fmt.Println("id ulasan tidak terbaca dari response")
+		return false
+	}
+
+	// A. 30 penilai berbeda (mhs002..mhs031).
+	fmt.Println("A. 30 mahasiswa berbeda menilai 'membantu' serentak...")
+	tallyA := fire(30, func(i int) string {
+		return t.call(http.MethodPost, "/reviews/"+reviewID+"/helpful", t.tokens[1+i], nil)
+	})
+	printTally(tallyA)
+	countA, okA := t.helpfulCount(reviewID, ownerToken)
+	fmt.Printf("helpful_count setelah A : %d (harus 30)\n", countA)
+	passA := okA && countA == 30 && tallyA["200 OK"] == 30
+
+	// B. satu penilai (mhs032) menekan 20 kali serentak.
+	fmt.Println("\nB. 1 mahasiswa (mhs032) menilai 20 kali serentak...")
+	voterToken := t.tokens[31]
+	tallyB := fire(20, func(i int) string {
+		return t.call(http.MethodPost, "/reviews/"+reviewID+"/helpful", voterToken, nil)
+	})
+	printTally(tallyB)
+	countB, okB := t.helpfulCount(reviewID, ownerToken)
+	fmt.Printf("helpful_count setelah B : %d (harus 31)\n", countB)
+	passB := okB && countB == 31 && tallyB["200 OK"] == 1 && tallyB["409 ALREADY_VOTED"] == 19
+
+	fmt.Println()
+	fmt.Printf("A (30 x 200, helpful_count = 30)               : %s\n", verdict(passA))
+	fmt.Printf("B (1 x 200, 19 x 409 ALREADY_VOTED, count = 31) : %s\n", verdict(passB))
+	return passA && passB
+}
+
+func verdict(ok bool) string {
+	if ok {
+		return "SESUAI"
+	}
+	return "TIDAK SESUAI"
 }

@@ -18,6 +18,7 @@ var (
 )
 
 type CourseRepository interface {
+	// WithTx mengembalikan salinan repository yang menjalankan seluruh query-nya di dalam transaction tx.
 	WithTx(tx DBTX) CourseRepository
 
 	FindAll(ctx context.Context) ([]model.Course, error)
@@ -41,6 +42,7 @@ const courseColumns = `id, code, name, credits, quota, enrolled_count, version, 
 
 type coursePostgresRepository struct{ db DBTX }
 
+// NewCourseRepository menerima DBTX. 
 func NewCourseRepository(db DBTX) CourseRepository {
 	return &coursePostgresRepository{db: db}
 }
@@ -99,6 +101,7 @@ func (r *coursePostgresRepository) FindByStudent(ctx context.Context, userID int
 		 ORDER BY c.code`, userID))
 }
 
+// IsEnrolled dipakai layer lain — misalnya layanan ulasan di MongoDB — yang perlu tahu apakah seorang mahasiswa terdaftar di sebuah kelas.
 func (r *coursePostgresRepository) IsEnrolled(ctx context.Context, courseID, userID int) (bool, error) {
 	var exists bool
 	err := r.db.QueryRow(ctx,
@@ -122,6 +125,7 @@ func (r *coursePostgresRepository) InsertEnrollment(ctx context.Context, courseI
 	return nil
 }
 
+// LockStudent mengunci row milik satu mahasiswa sampai transaction selesai.
 func (r *coursePostgresRepository) LockStudent(ctx context.Context, userID int) error {
 	var id int
 
@@ -149,8 +153,8 @@ func (r *coursePostgresRepository) SumCredits(ctx context.Context, userID int) (
 	return total, nil
 }
 
+// IncrementEnrolled mengambil satu kursi secara ATOMIK.
 func (r *coursePostgresRepository) IncrementEnrolled(ctx context.Context, courseID int) (model.Course, error) {
-
 	c, err := scanCourse(r.db.QueryRow(ctx,
 		`UPDATE courses SET enrolled_count = enrolled_count + 1
 		 WHERE id = $1 AND enrolled_count < quota
@@ -161,7 +165,6 @@ func (r *coursePostgresRepository) IncrementEnrolled(ctx context.Context, course
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return model.Course{}, fmt.Errorf("menambah peserta: %w", err)
 	}
-
 	if _, findErr := r.FindByID(ctx, courseID); findErr != nil {
 		return model.Course{}, findErr
 	}
@@ -182,19 +185,20 @@ func (r *coursePostgresRepository) DecrementEnrolled(ctx context.Context, course
 	return c, nil
 }
 
+// DeleteEnrollment menghapus pendaftaran, lalu MEMERIKSA apakah memang ada yang terhapus. 
 func (r *coursePostgresRepository) DeleteEnrollment(ctx context.Context, courseID, userID int) error {
 	tag, err := r.db.Exec(ctx,
 		"DELETE FROM enrollments WHERE course_id = $1 AND user_id = $2", courseID, userID)
 	if err != nil {
 		return fmt.Errorf("menghapus pendaftaran: %w", err)
 	}
-
 	if tag.RowsAffected() == 0 {
 		return ErrNotEnrolled
 	}
 	return nil
 }
 
+// LockCourses mengunci beberapa kelas sekaligus, SELALU dalam urutan id menaik, apa pun urutan argumennya.
 func (r *coursePostgresRepository) LockCourses(ctx context.Context, ids ...int) error {
 	rows, err := r.db.Query(ctx,
 		"SELECT id FROM courses WHERE id = ANY($1) ORDER BY id FOR UPDATE", ids)
@@ -216,8 +220,8 @@ func (r *coursePostgresRepository) LockCourses(ctx context.Context, ids ...int) 
 	return nil
 }
 
+// UpdateQuota menerapkan optimistic locking.
 func (r *coursePostgresRepository) UpdateQuota(ctx context.Context, id, quota, version int) (model.Course, error) {
-
 	c, err := scanCourse(r.db.QueryRow(ctx,
 		`UPDATE courses SET quota = $1, version = version + 1
 		 WHERE id = $2 AND version = $3 AND $1 >= enrolled_count

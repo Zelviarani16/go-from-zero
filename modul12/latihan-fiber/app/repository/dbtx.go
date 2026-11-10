@@ -14,6 +14,7 @@ const (
 	codeDeadlockDetected     = "40P01"
 )
 
+// DBTX adalah kemampuan minimum untuk menjalankan query.
 type DBTX interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
