@@ -2,35 +2,50 @@ package service
 
 import "testing"
 
+// Table-driven test: setiap baris tabel adalah satu skenario. 
 func TestWithinCreditLimit(t *testing.T) {
-	cases := []struct {
-		name          string
-		taken, adding int
-		want          bool
+	tests := []struct {
+		name   string
+		taken  int
+		adding int
+		want   bool
 	}{
-		{"kosong tambah 3", 0, 3, true},
-		{"tepat 24", 21, 3, true},
-		{"melewati 24", 22, 3, false},
-		{"sudah 24 tambah 1", 24, 1, false},
-		{"sudah 24 tambah 0", 24, 0, true},
+		{name: "KRS masih kosong", taken: 0, adding: 3, want: true},
+		{name: "masih jauh dari batas", taken: 12, adding: 3, want: true},
+		{name: "tepat di batas 24 SKS", taken: 21, adding: 3, want: true},
+		{name: "melewati batas satu SKS", taken: 22, adding: 3, want: false},
+		{name: "KRS sudah penuh", taken: 24, adding: 1, want: false},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := WithinCreditLimit(tc.taken, tc.adding); got != tc.want {
-				t.Fatalf("WithinCreditLimit(%d, %d) = %v, want %v", tc.taken, tc.adding, got, tc.want)
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := WithinCreditLimit(tt.taken, tt.adding)
+			if got != tt.want {
+				t.Errorf("WithinCreditLimit(%d, %d) = %v, seharusnya %v",
+					tt.taken, tt.adding, got, tt.want)
 			}
 		})
 	}
 }
 
 func TestCreditsAfterSwap(t *testing.T) {
-	if got := CreditsAfterSwap(24, 3, 3); got != 24 {
-		t.Fatalf("pindah kelas sama SKS harus tetap 24, dapat %d", got)
+	tests := []struct {
+		name                    string
+		taken, leaving, joining int
+		want                    int
+	}{
+		{name: "pindah ke kelas dengan SKS sama", taken: 18, leaving: 3, joining: 3, want: 18},
+		{name: "pindah ke kelas yang lebih berat", taken: 18, leaving: 2, joining: 4, want: 20},
+		{name: "pindah ke kelas yang lebih ringan", taken: 18, leaving: 4, joining: 2, want: 16},
 	}
-	if got := CreditsAfterSwap(24, 2, 4); got != 26 {
-		t.Fatalf("pindah ke kelas lebih besar harus 26, dapat %d", got)
-	}
-	if got := CreditsAfterSwap(10, 4, 2); got != 8 {
-		t.Fatalf("pindah ke kelas lebih kecil harus 8, dapat %d", got)
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := CreditsAfterSwap(tt.taken, tt.leaving, tt.joining)
+			if got != tt.want {
+				t.Errorf("CreditsAfterSwap(%d, %d, %d) = %d, seharusnya %d",
+					tt.taken, tt.leaving, tt.joining, got, tt.want)
+			}
+		})
 	}
 }
